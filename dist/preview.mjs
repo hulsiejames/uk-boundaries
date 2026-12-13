@@ -1,5 +1,6 @@
 import {filterItems} from './catalogue-core.mjs';
-import {PreviewError, previewService, resolveLayer, queryView, featureLabel} from './preview-core.mjs';
+import {PreviewError, previewService, resolveLayer, queryView, featureLabel,
+  defaultLayer, mapOptions, mapProduct} from './preview-core.mjs';
 
 const $ = id => document.getElementById(id);
 const format = count => count.toLocaleString('en-GB');
@@ -37,10 +38,6 @@ function loadLeaflet() {
   ]).then(() => window.L).catch(error => { library = null; throw error; });
 }
 
-function defaultLayer(rows) {
-  return rows.find(x => x.levels.includes('lad') && x.countries.length === 4 && x.variant === 'BGC') || rows[0];
-}
-
 function examplePlace(row) {
   if (row.countries.includes('England')) return 'Manchester';
   if (row.countries.includes('Wales')) return 'Cardiff';
@@ -55,17 +52,40 @@ function describe(row) {
 /** Build the layer chooser once. Its search is independent of Find files. */
 function setupChooser(rows, data, select) {
   const list = $('map-results');
+  const initial = defaultLayer(rows);
   const examples = [
-    defaultLayer(rows),
+    initial,
     rows.find(r => r.levels.includes('combined') && r.variant === 'BFC'),
     rows.find(r => r.levels.includes('oa-ew') && r.kind === 'centroid' && r.centroidWeight === 'population'),
-    rows.find(r => r.levels.includes('msoa') && r.variant === 'BGC'),
-    rows.find(r => r.levels.includes('senedd') && r.variant === 'BGC')
+    rows.find(r => r.levels.includes('msoa') && r.variant === 'BFC'),
+    rows.find(r => r.levels.includes('senedd') && r.variant === 'BFC')
   ].filter(Boolean);
   const years = [...new Set(rows.flatMap(row => row.years))].sort((a, b) => b - a);
   $('map-year').replaceChildren(new Option('All years', ''),
     ...years.map(y => new Option(y, y)), new Option('Not labelled', 'Unknown'));
-  const inputs = ['map-search', 'map-kind', 'map-country', 'map-year'].map($);
+  const {levels, variants} = mapOptions(rows, data.levels);
+  const level = $('map-level'), kind = $('map-kind'), variant = $('map-variant');
+  const shortNames = {
+    strategic: 'Mayoral / strategic authorities',
+    combined: 'CA · Combined authorities',
+    cca: 'CCA · Combined county authorities'
+  };
+  level.replaceChildren(new Option('All reporting levels', ''));
+  for (const name of new Set(levels.map(l => l.group))) {
+    const group = document.createElement('optgroup');
+    group.label = name;
+    for (const l of levels.filter(l => l.group === name)) {
+      group.append(new Option(shortNames[l.id] || l.label, l.id));
+    }
+    level.append(group);
+  }
+  variant.replaceChildren(new Option('Any detail', ''),
+    ...variants.map(({label, value}) => {
+      const option = new Option(value === 'Unspecified' ? 'Unspecified' : value, value);
+      option.title = label;
+      return option;
+    }));
+  const otherFilters = [$('map-search'), $('map-country'), $('map-year'), level];
   let selected, matches, limit;
   function render() {
     list.replaceChildren();
@@ -81,7 +101,11 @@ function setupChooser(rows, data, select) {
       button.onclick = () => select(row);
       list.append(button);
     }
-    if (!matches.length) list.textContent = 'No preview available. Try clearing a filter or check Find files.';
+    if (!matches.length) {
+      list.textContent = variant.value ?
+        'No matching layers. Try Any detail to include other boundary types.' :
+        'No matching layers. Try resetting the filters or check Find files.';
+    }
     if (limit < matches.length) {
       const more = document.createElement('button');
       more.className = 'text-button';
@@ -96,23 +120,42 @@ function setupChooser(rows, data, select) {
     }
   }
   function search() {
-    const [query, kind, country, year] = inputs.map(input => input.value);
-    matches = filterItems(rows, {query, kind, country, year, older: true}, data.levels, data.providers);
+    variant.disabled = kind.value === 'centroid';
+    variant.options[0].text = variant.disabled ? 'N/A' : 'Any detail';
+    const hint = $('map-detail-description');
+    hint.textContent = variant.selectedOptions[0]?.title || '';
+    hint.hidden = !hint.textContent;
+    level.title = level.selectedOptions[0]?.text || '';
+    matches = filterItems(rows, {
+      query: $('map-search').value, country: $('map-country').value, year: $('map-year').value,
+      level: level.value, kind: kind.value, variant: variant.value, older: true
+    }, data.levels, data.providers);
     const first = [selected, ...examples].filter(row => matches.includes(row));
     matches = [...new Set([...first, ...matches])];
     limit = 40;
     render();
     list.scrollTop = 0;
   }
-  for (const input of inputs) input.oninput = search;
-  function clear() {
-    for (const input of inputs) input.value = '';
+  for (const input of otherFilters) input.oninput = search;
+  kind.oninput = () => {
+    variant.value = kind.value === 'boundary' ? mapProduct(initial).variant : '';
+    search();
+  };
+  variant.oninput = () => {
+    if (variant.value) kind.value = 'boundary';
+    search();
+  };
+  function reset(row) {
+    for (const input of otherFilters) input.value = '';
+    const product = mapProduct(row);
+    kind.value = product.kind;
+    variant.value = product.variant;
     search();
   }
-  $('map-clear').onclick = clear;
+  $('map-clear').onclick = () => reset(initial);
   return (row, fromFile) => {
     selected = row;
-    if (fromFile) clear();
+    if (fromFile) reset(row);
     else search();
     if (mobile.matches) $('layer-picker').open = false;
   };
@@ -282,7 +325,7 @@ export function createPreview(items, data) {
       $('map-source').hidden = true;
       $('map-attribution').textContent = $('map-product').textContent = '';
       status.textContent = 'Choose a supported boundary or centroid layer.';
-    } else if (row !== selected) select(row, true);
+    } else if (id || row !== selected) select(row, true);
     try {
       L = await loadLeaflet();
       if (!available()) return;

@@ -59,14 +59,20 @@
     <details id="layer-picker" open>
       <summary>Choose layer <span id="map-count"></span></summary>
       <div class="layer-filters">
-        <label>Search layers<input id="map-search" type="search" autocomplete="off" placeholder="Try MSOA 2021, BFC or LAD"></label>
+        <div class="map-search-heading">
+          <label for="map-search">Search layers</label>
+          <button class="text-button" id="map-clear">Reset filters</button>
+        </div>
+        <input id="map-search" type="search" autocomplete="off" placeholder="Try MSOA 2021 or LAD">
+        <label>Reporting level<select id="map-level"></select></label>
         <div class="map-selects">
           <label>Product<select id="map-kind"><option value="">Both types</option><option value="boundary">Boundaries</option><option value="centroid">Centroids</option></select></label>
-          <label>Coverage<select id="map-country"><option value="">All coverage</option><option>England</option><option>Wales</option><option>Scotland</option><option>Northern Ireland</option><option value="UK">UK-wide</option></select></label>
+          <label>Boundary detail<select id="map-variant" aria-describedby="map-detail-description"></select></label>
         </div>
+        <span id="map-detail-description" class="source-title" hidden></span>
         <div class="map-selects">
+          <label>Coverage<select id="map-country"><option value="">All coverage</option><option>England</option><option>Wales</option><option>Scotland</option><option>Northern Ireland</option><option value="UK">UK-wide</option></select></label>
           <label>Reference year<select id="map-year"></select></label>
-          <button class="text-button" id="map-clear">Clear filters</button>
         </div>
       </div>
       <div class="layer-list" id="map-results" aria-label="Matching map layers"></div>

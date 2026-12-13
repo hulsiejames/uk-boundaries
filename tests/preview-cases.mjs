@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import {filterItems} from '../dist/catalogue-core.mjs';
 import {
-  featureLabel, MAX_BYTES, MAX_FEATURES, previewService, queryView, readJSON, resolveLayer, viewBox
+  defaultLayer, featureLabel, mapOptions, mapProduct, MAX_BYTES, MAX_FEATURES,
+  previewService, queryView, readJSON, resolveLayer, viewBox
 } from '../dist/preview-core.mjs';
 
 const item = 'a'.repeat(32);
@@ -16,6 +18,41 @@ const service = {serviceItemId: item, layers: [polygon]};
 const bounds = [-2.26, 53.45, -2.21, 53.49];
 const feature = {type: 'Feature', properties: {LAD26CD: 'E08000034', LAD26NM: 'Kirklees'},
   geometry: {type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]]}};
+
+test('map defaults to a UK BFC district layer and honours explicit non-BFC and point links', () => {
+  const uk = ['England', 'Wales', 'Scotland', 'Northern Ireland'];
+  const district = {...row, levels: ['lad'], countries: uk, variant: 'BFC'};
+  const extent = {...district, variant: 'BFE'};
+  const other = {...district, levels: ['lsoa'], countries: uk.slice(0, 2)};
+  const point = {...other, kind: 'centroid', variant: 'Unspecified'};
+  assert.equal(defaultLayer([extent, point, other, district]), district);
+  assert.equal(defaultLayer([extent, other]), other);
+  assert.equal(defaultLayer([extent]), extent);
+  assert.deepEqual(mapProduct(district), {kind: 'boundary', variant: 'BFC'});
+  assert.deepEqual(mapProduct(extent), {kind: 'boundary', variant: 'BFE'});
+  assert.deepEqual(mapProduct(point), {kind: 'centroid', variant: ''});
+  assert.deepEqual(mapProduct(undefined), {kind: '', variant: ''});
+});
+
+test('map options include all shared reporting levels and only previewable boundary details', () => {
+  const levels = ['oa-ew', 'lsoa', 'strategic', 'combined', 'cca', 'unavailable'].map(id => ({id}));
+  const base = {...row, searchText: '', countries: ['England'], years: [2025],
+    levels: ['strategic', 'combined', 'cca'], variant: 'BFC'};
+  const extent = {...base, variant: 'BFE'};
+  const oa = {...base, levels: ['oa-ew'], kind: 'centroid', variant: 'Unspecified'};
+  const lower = {...base, levels: ['lsoa'], years: [2021]};
+  const rows = [extent, oa, base, lower,
+    {...base, levels: ['unavailable'], variant: 'BSC', sourceListing: 'not-found'}].filter(previewService);
+  const options = mapOptions(rows, levels);
+  assert.deepEqual(options.levels, levels.slice(0, -1));
+  assert.deepEqual(options.variants.map(x => x.value), ['BFC', 'BFE']);
+  for (const level of ['strategic', 'combined', 'cca']) {
+    const filters = {level, country: 'England', year: '2025', ...mapProduct(extent)};
+    assert.deepEqual(filterItems(rows, filters, levels, []), [extent]);
+  }
+  assert.deepEqual(filterItems(rows, {level: 'lsoa', ...mapProduct(base)}, levels, []), [lower]);
+  assert.deepEqual(filterItems(rows, {level: 'oa-ew', ...mapProduct(oa)}, levels, []), [oa]);
+});
 
 test('preview only offers public, current spatial services on trusted publisher routes', () => {
   assert.ok(previewService(row));
@@ -119,6 +156,18 @@ test('each preview uses the same extent for both requests, only simplifying poly
     assert.equal(queries[1].has('maxAllowableOffset'), kind === 'boundary');
   }
   assert.equal(featureLabel(feature.properties, layer.fields), 'E08000034 · Kirklees');
+});
+
+test('national outlines use lighter geometry while local previews retain coordinate precision', async () => {
+  for (const [scale, precision, offset] of [[0.03, '4', 0.02], [0.0002, '6', 0.00014]]) {
+    await queryView(layer, bounds, scale, undefined, url => {
+      const params = new URL(url).searchParams;
+      if (params.has('returnCountOnly')) return {count: 1};
+      assert.equal(params.get('geometryPrecision'), precision);
+      assert.equal(Number(params.get('maxAllowableOffset')), offset);
+      return {type: 'FeatureCollection', features: [feature]};
+    });
+  }
 });
 
 test('never presents a truncated collection or wrong geometry type as a complete view', async () => {
