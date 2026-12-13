@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './preview-cases.mjs';
 import {filterItems,countryMatches,coverageRows,coverageCell,partitionCoverageRows,boundaryVariants,csv,searchable,downloadStatus,deliveryMatches,dateLabel,attachAttributes,snapshotAge} from '../dist/catalogue-core.mjs';
 const data=JSON.parse(readFileSync(new URL('../dist/catalogue.json',import.meta.url),'utf8'));
 const find=f=>filterItems(data.items,f,data.levels,data.providers);
