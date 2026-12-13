@@ -155,7 +155,11 @@ date and the refresh report records the failed attempt.
 
 ## Map preview
 
-Select **Preview on map** on a supported file card, or open **Map preview** for a UK overview. Use the layer picker to search by level, year, country or product. Try `OA 2021` with **Centroids**, then jump to Manchester. The chosen layer stays in the URL. Switch layers to keep the same view. Select a point or polygon to see its available code and name. **Layer API** opens the exact publisher layer.
+Open **Map preview** for UK local authority districts in BFC (full resolution, coastline clipped). Select **Choose layer** to filter by reporting level, boundary detail, year, country and product. Levels are grouped by reporting system and include only those with previewable layers. Mayoral, CA and CCA filters can lead to the same combined-authority file.
+
+Choose **Any detail** to include boundaries without a clipping code. **Centroids** disables boundary detail. Try the OA level for England and Wales with **Centroids** and 2021, then jump to Manchester. **Reset filters** restores the BFC boundary list. Filters narrow the list without changing the map until you select a layer.
+
+**Preview on map** from a file card and shared map links open the requested layer with its own product and boundary detail. Switch layers to keep the same view. Select a point or polygon for its name or code. **Layer API** opens the exact publisher layer.
 
 The map supports public ONS [FeatureServer queries](https://developers.arcgis.com/rest/services-reference/enterprise/query-feature-service-layer/)
 from both ONS portals and selected [MapServer layers](https://developers.arcgis.com/rest/services-reference/enterprise/query-map-service-layer/)

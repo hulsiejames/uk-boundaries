@@ -1,6 +1,29 @@
 // The map only reads publisher metadata and one bounded GeoJSON response per view.
+import {boundaryVariants} from './catalogue-core.mjs';
+
 export const MAX_FEATURES = 1000;
 export const MAX_BYTES = 3 * 1024 * 1024;
+
+/** Use the same UK-wide BFC layer for the initial view and the initial filter. */
+export function defaultLayer(rows) {
+  const clipped = rows.filter(row => row.kind === 'boundary' && row.variant === 'BFC');
+  return clipped.find(row => row.levels.includes('lad') && row.countries.length === 4)
+    || clipped[0] || rows[0];
+}
+
+/** Keep catalogue ordering and shared levels, excluding download-only products. */
+export function mapOptions(rows, levels) {
+  const available = new Set(rows.flatMap(row => row.levels));
+  return {
+    levels: levels.filter(level => available.has(level.id)),
+    variants: boundaryVariants(rows)
+  };
+}
+
+/** File links keep their own detail, including older and unclassified products. */
+export function mapProduct(row) {
+  return {kind: row?.kind || '', variant: row?.kind === 'boundary' ? row.variant : ''};
+}
 
 const onsService = /^https:\/\/(?:services1\.arcgis\.com\/ESMARspQHYMw9BZ9|services-eu1\.arcgis\.com\/6BsumkdKnml1ntNV)\/arcgis\/rest\/services\/[A-Za-z0-9_.-]+\/FeatureServer(?:\/(\d+))?$/;
 const scotRoot = 'https://maps.gov.scot/server/';
@@ -125,7 +148,10 @@ export async function queryView(layer, bounds, degreesPerPixel, signal, read = r
   const options = {f: 'geojson', outSR: 4326, returnGeometry: true, geometryPrecision: 6,
     outFields: layer.fields, resultRecordCount: layer.limit};
   if (layer.kind === 'boundary') {
-    options.maxAllowableOffset = Math.max(0.00004, Math.min(0.01, degreesPerPixel * 0.7)).toFixed(6);
+    // A national BFC coastline can exceed the byte cap even with few districts.
+    // Keep national views within a pixel of the source and retain detail on zoom.
+    if (degreesPerPixel >= 0.02) options.geometryPrecision = 4;
+    options.maxAllowableOffset = Math.max(0.00004, Math.min(0.02, degreesPerPixel * 0.7)).toFixed(6);
   }
   const data = await query(options);
   if (data.type !== 'FeatureCollection' || !Array.isArray(data.features) ||
