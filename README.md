@@ -1,10 +1,10 @@
 # UK Boundary Atlas
 
-A static, metadata-only explorer for official UK geography files and source-vintage coverage since 2010. The interface has two working surfaces: **Find files** and **Coverage & sources**.
+A static catalogue for official UK geography files and source-vintage coverage since 2010. Use **Find files**, **Coverage & sources** and **Map preview** to find a release and inspect its geography.
 
 England is the first-version priority, with Wales next. File search and the coverage grid open on England; Wales has a quick preset. Scottish and Northern Irish sources remain available through country filters and optional census presets, with their separate reporting systems preserved.
 
-The original map-comparison prototype is preserved on `main` in the initial import. The expansion removes map comparison, polygon querying and the saved Kirklees polygons.
+The site stores metadata. Map preview requests a single live layer on demand. It does not archive GIS files or compare historical polygons.
 
 ## Run locally
 
@@ -130,7 +130,7 @@ The **Population centroids** and **Employment centroids** presets select centroi
 
 Filters include reporting level, country covered, reference year, product, publisher, boundary detail, reporting group, format, delivery and lookup method. A UK-wide file is included when selecting any constituent nation. Pre-2010 products are opt-in support vintages, with a separate “Pre-2010 only” option.
 
-**Boundary detail** is available in both tabs, with code-first labels for BFC, BFE, BGC, BSC, BUC and the indexed BGG/BGE/BUE products. Options follow the actual indexed variants; unspecified or publisher-specific details remain explicit. BGE is deliberately left to the source specification because the historical products use differing grid descriptions. A selected detail is carried from a coverage cell into file search and retained in exports. Boundary-only controls clear when switching to another product.
+**Boundary detail** is available in Find files and Coverage & sources, with code-first labels for BFC, BFE, BGC, BSC, BUC and the indexed BGG/BGE/BUE products. Options follow the actual indexed variants; unspecified or publisher-specific details remain explicit. BGE is deliberately left to the source specification because the historical products use differing grid descriptions. A selected detail is carried from a coverage cell into file search and retained in exports. Boundary-only controls clear when switching to another product.
 
 Coverage shows only reporting rows with at least one indexed file in the displayed vintages, including “Earlier” and “Not labelled”. Entirely empty rows are retained in a closed **Not found** section, with the selected-filter context. On mobile, reporting-level cards show only available vintage/count buttons; desktop retains the annual grid. The complete selected reporting inventory, including empty rows, remains in the coverage CSV.
 
@@ -152,6 +152,21 @@ legislation and previous listings whose download route could no longer be
 verified. Direct CSV/Excel/ZIP files and non-ArcGIS services may lack schemas.
 When anonymous metadata access fails, the previous capture keeps its original
 date and the refresh report records the failed attempt.
+
+## Map preview
+
+Select **Preview on map** on a supported file card, or open **Map preview** for a UK overview. Use the layer picker to search by level, year, country or product. Try `OA 2021` with **Centroids**, then jump to Manchester. The chosen layer stays in the URL. Switch layers to keep the same view. Select a point or polygon to see its available code and name. **Layer API** opens the exact publisher layer.
+
+The map supports public ONS [FeatureServer queries](https://developers.arcgis.com/rest/services-reference/enterprise/query-feature-service-layer/)
+from both ONS portals and selected [MapServer layers](https://developers.arcgis.com/rest/services-reference/enterprise/query-map-service-layer/)
+from [Scottish Government](https://maps.gov.scot/server/rest/services/ScotGov/StatisticalUnits/MapServer) and [National Records of Scotland](https://maps.gov.scot/server/rest/services/NRS/Census2022/MapServer).
+The client verifies the item or layer name, layer ID and geometry type before querying.
+Archived records, download-only products, restricted services and unmapped WFS layers stay in Find files.
+Availability depends on the publisher allowing public browser requests. Live services can change after a catalogue refresh.
+
+The browser first asks for a count within the visible UK extent. If it exceeds 1,000 features or a lower publisher limit, zoom in. Otherwise it requests one GeoJSON response in WGS84 with identifier fields and scale-dependent polygon simplification. Features intersecting the view may extend beyond it. Partial results are rejected and each decoded API response is limited to 3 MiB. Panning cancels superseded requests. Geometry stays in memory and the client requests no persistent HTTP caching for API responses. Use the official downloads for spatial analysis.
+
+Only opening the map loads [Leaflet](https://leafletjs.com/) from unpkg with pinned integrity hashes, [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/) and the selected publisher service. These providers receive network requests, including the area of interest for tiles and geometry. Browser caching of library files and map tiles is normal. The standard tile service is for interactive browsing. Review its usage policy before deploying a high-traffic instance.
 
 ## Refresh and audit
 

@@ -5,14 +5,16 @@
 <title>UK Boundary Atlas</title>
 <meta name="description" content="Find official UK geography files and inspect reporting-level coverage and boundary vintages since 2010.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2311203a'/%3E%3Cpath d='M6 9L16 5L26 12L22 25L10 27Z' fill='none' stroke='%2351b7ff' stroke-width='2'/%3E%3Cpath d='M5 17L16 12L27 20' fill='none' stroke='%23ff9f69' stroke-width='2'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css"><script src="app.js" type="module"></script>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="preview.css">
+<script src="app.js" type="module"></script>
 </head>
 <body>
 <header><div class="brand"><span class="brand-mark" aria-hidden="true">◈</span><span>UK Boundary Atlas</span><span class="badge">UK source index</span></div><span class="header-note">Official geography, through time</span></header>
 <main>
 <div id="freshness" class="help-strip freshness" role="status" hidden></div>
 <div class="intro"><div><h1>Find the boundary you actually need.</h1><p>Start with England. Explore Wales next, with Scotland and Northern Ireland available in their own reporting systems.</p></div><div class="date-note">Catalogue checked<br><strong id="checked">Loading…</strong></div></div>
-<nav aria-label="Explorer views"><button class="tab active" data-tab="catalogue" aria-current="page">Find files</button><button class="tab" data-tab="coverage">Coverage &amp; sources</button></nav>
+<nav aria-label="Explorer views"><button class="tab active" data-tab="catalogue" aria-current="page">Find files</button><button class="tab" data-tab="coverage">Coverage &amp; sources</button><button class="tab" data-tab="map">Map preview</button></nav>
 <section id="catalogue" class="view" aria-label="Find files">
 <div class="search-row"><label class="search-label">Search geography files<input id="search" type="search" placeholder="Try MSOA 2011, LAD 2024, Welsh communities, or code history" autocomplete="off"></label><button id="reset" class="secondary">Reset filters</button></div>
 <div class="quick-searches" aria-label="Common reporting levels"><button data-preset="oa-ew">OA</button><button data-preset="lsoa">LSOA</button><button data-preset="msoa">MSOA</button><button data-preset="lad">Local authorities</button><button data-preset="strategic">Mayoral authorities</button><button data-preset="population">Population centroids</button><button data-preset="employment">Employment centroids</button><button data-preset="england">England</button><button data-preset="wales">Wales</button><button data-preset="history">Code history</button></div>
@@ -32,6 +34,66 @@
 <div class="results-heading"><h2 id="result-count" aria-live="polite">Loading official catalogue…</h2><div><label class="older"><input id="older" type="checkbox"> Include pre-2010 reference vintages</label><button id="export-index" class="text-button" disabled>Catalogue CSV</button><button id="export-manifest" class="text-button" disabled>Download manifest JSON</button></div></div>
 <p id="export-status" class="small" role="status"></p>
 <div id="results" class="results" aria-live="polite"></div><button id="more" class="secondary" hidden>Show more files</button>
+</section>
+<section id="map" class="view" hidden aria-label="Map preview">
+  <div class="map-heading">
+    <div>
+      <h1>Map preview</h1>
+      <p>Explore one official layer at a time. Select a shape or point for its name or code.</p>
+    </div>
+    <div class="map-places">
+      <label>Jump to
+        <select id="map-place">
+          <option value="">Choose a place</option>
+          <option>Belfast</option><option>Birmingham</option><option>Bristol</option>
+          <option>Cardiff</option><option>Edinburgh</option><option>Glasgow</option>
+          <option>Kirklees</option><option>Leeds</option><option>Liverpool</option>
+          <option>London</option><option>Manchester</option><option>Newcastle</option>
+          <option>Sheffield</option><option>Swansea</option>
+        </select>
+      </label>
+      <button type="button" class="secondary" id="map-uk">UK view</button>
+    </div>
+  </div>
+  <div class="map-layout">
+    <details id="layer-picker" open>
+      <summary>Choose layer <span id="map-count"></span></summary>
+      <div class="layer-filters">
+        <label>Search layers<input id="map-search" type="search" autocomplete="off" placeholder="Try MSOA 2021, BFC or LAD"></label>
+        <div class="map-selects">
+          <label>Product<select id="map-kind"><option value="">Both types</option><option value="boundary">Boundaries</option><option value="centroid">Centroids</option></select></label>
+          <label>Coverage<select id="map-country"><option value="">All coverage</option><option>England</option><option>Wales</option><option>Scotland</option><option>Northern Ireland</option><option value="UK">UK-wide</option></select></label>
+        </div>
+        <div class="map-selects">
+          <label>Reference year<select id="map-year"></select></label>
+          <button class="text-button" id="map-clear">Clear filters</button>
+        </div>
+      </div>
+      <div class="layer-list" id="map-results" aria-label="Matching map layers"></div>
+    </details>
+    <article class="map-panel">
+      <div class="map-selection">
+        <div><span id="map-product"></span><h2 id="map-title" tabindex="-1">Loading layer…</h2></div>
+        <div class="map-links">
+          <a id="map-source" target="_blank" rel="noopener" hidden>Source &amp; licence ↗</a>
+          <a id="map-api" target="_blank" rel="noopener" hidden>Layer API ↗</a>
+        </div>
+      </div>
+      <div class="map-frame">
+        <div id="map-canvas" role="region" aria-label="Interactive UK geography map"></div>
+        <div id="map-notice" hidden>
+          <span id="map-message"></span>
+          <button type="button" id="map-action" hidden></button>
+        </div>
+      </div>
+      <div class="map-foot">
+        <span id="map-status" role="status">Preparing preview…</span>
+        <label><input type="checkbox" id="map-base" checked>Base map</label>
+      </div>
+      <p id="map-attribution"></p>
+    </article>
+  </div>
+  <p class="small map-note">Preview uses live publisher services and simplified geometry. Only supported boundary and centroid layers appear here. Zoom in for dense layers. For analysis, use the official files in <button class="text-button" id="map-files">Find files</button>.</p>
 </section>
 <section id="coverage" class="view" hidden aria-label="Coverage and sources">
 <div class="coverage-intro"><h2>Reporting-level coverage, 2010 onwards</h2><p>England is selected first; switch to Wales or another country to inspect its reporting levels. Census years, administrative snapshots and unlabelled current sources are kept separate.</p></div>
