@@ -26,10 +26,14 @@ together, then moves them to the destination after successful processing.
 The example searches for these specific products rather than choosing the first
 match across years or geography levels:
 
-| Input | Selection | Record in the 10 October 2026 snapshot |
+| Input | Selection | Record in the December 2026 refresh |
 | --- | --- | --- |
-| OA centroids | England/Wales OA, 2021 reference geography, population weighting | `ons:558170d37ab04f34845034db91a86914` — December 2021 EW PWC (V4) |
+| OA centroids | England/Wales OA, 2021 reference geography, population weighting | `ons:c66f0f0126174450b931cb179c4dfc17` — 2021 Output Area (Population Weighted Centroid) |
 | Authority boundary | Combined authorities, 2021, BFC (full resolution, clipped) | `ons:3f826d170e224924bcf602d2d0d53b3c` — December 2021 EN BFC |
+
+The search skips archived listings. The replacement ONS centroid service uses
+`CODE` for the OA identifier. The output retains `CODE` and adds the equivalent
+`OA21CD` column for existing consumers.
 
 If a future snapshot has no match or multiple matching products, it stops and
 lists the candidates instead of silently changing versions. Reference years
@@ -39,7 +43,7 @@ describe the geography, not an inferred population weighting year or upload date
 code `E47000001`, which [ONS identifies as a combined authority](https://www.ons.gov.uk/explore-local-statistics/areas/E47000001-greater-manchester).
 It selects that exact code from the national authority file using its `CAUTHxxCD`
 field. It does not use the City of Manchester district or a built-up/functional
-urban area. Both selected products describe December 2021 geography.
+urban area. Both selected products describe 2021 geography.
 
 The downloader prefers native GeoPackage and falls back to publisher shapefile.
 The example reads either format and writes its own GeoPackage output. The original
@@ -83,11 +87,15 @@ For development checks, also run `python -m mypy examples` and
 `python -m pylint examples` after installing the project's development tools.
 CI runs those tests with the optional spatial dependencies; it does not download
 national datasets on every pull request. Retain ONS attribution and inspect the
-licence on each [centroid](https://geoportal.statistics.gov.uk/datasets/558170d37ab04f34845034db91a86914/about)
+licence on each [centroid](https://www.data.gov.uk/dataset/ad86455f-b591-4095-9290-7bc2b37886d9/2021-output-area-population-weighted-centroid)
 and [boundary](https://geoportal.statistics.gov.uk/datasets/3f826d170e224924bcf602d2d0d53b3c/about)
 source page before reusing the data.
 
-A live run on 19 October 2026 downloaded the centroid shapefile and boundary
+A live run on 13 December 2026 downloaded both inputs as GeoPackages, including
+the replacement ONS centroid layer. The subset contained **8,966 of 188,880**
+points, with zero on the boundary.
+
+An earlier run on 19 October 2026 downloaded the centroid shapefile and boundary
 GeoPackage through the API. It selected **8,966 of 188,880** OA centroids, with
 **zero** points exactly on the boundary, and wrote both output layers in
 **EPSG:27700**. The saved points were independently checked against a direct

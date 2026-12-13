@@ -83,12 +83,26 @@ class ExampleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "2021 BFC.*found 0"):
             select_datasets(Catalogue(data))
 
+    def test_archived_product_does_not_hide_the_active_replacement(self):
+        data = catalogue_data()
+        data["items"].append(
+            {**data["items"][0], "id": "retired", "sourceListing": "not-found"}
+        )
+        data["items"].append(
+            {**data["items"][4], "id": "old-ca", "sourceListing": "not-found"}
+        )
+        points, boundary = select_datasets(Catalogue(data))
+        self.assertEqual((points.id, boundary.id), ("centroids", "authority"))
+
     def test_snapshot_search_finds_the_documented_records(self):
         catalogue = Catalogue.from_file(
             Path(__file__).resolve().parents[1] / "dist/catalogue.json"
         )
         points, boundary = select_datasets(catalogue)
-        self.assertEqual(points.id, "ons:558170d37ab04f34845034db91a86914")
+        self.assertEqual(points.levels, ("oa-ew",))
+        self.assertEqual(points.years, (2021,))
+        self.assertEqual(points.record["centroidWeight"], "population")
+        self.assertNotEqual(points.record["sourceListing"], "not-found")
         self.assertEqual(boundary.id, "ons:3f826d170e224924bcf602d2d0d53b3c")
 
     def test_authority_selection_uses_exact_code_and_rejects_duplicates(self):
@@ -213,6 +227,18 @@ class ExampleTests(unittest.TestCase):
             boundaries = self.fake_download("authority", directory / "downloads")
             with self.assertRaisesRegex(ValueError, "Duplicate OA21CD"):
                 process_downloads(centroids, boundaries, directory)
+
+    def test_new_ons_code_preserves_the_original_geopackage_interface(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            self.points = self.points.drop(columns="OA21CD")
+            self.points["CODE"] = ["E00000001", "E00000002", "W00000003"]
+            centroids = self.fake_download("centroids", directory / "downloads")
+            boundaries = self.fake_download("authority", directory / "downloads")
+            report = process_downloads(centroids, boundaries, directory)
+            saved = gpd.read_file(directory / report["geopackage"], layer="oa2021_pwc")
+            self.assertEqual(saved["CODE"].tolist(), ["E00000001"])
+            self.assertEqual(saved["OA21CD"].tolist(), ["E00000001"])
 
     def test_output_preserves_source_fid_fields_as_attributes(self):
         points = self.points.copy()

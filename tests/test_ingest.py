@@ -2,14 +2,18 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ingest import (
+    MIGRATION_ROOT,
     YEAR,
     boundary_variant,
     centroid_weight,
+    fetch_ons,
     levels_for_title,
     normalize_ons,
+    ons_records,
     product_kind,
 )
 
@@ -44,6 +48,60 @@ class VintageSemantics(unittest.TestCase):
         self.assertEqual(row["year"], 2011)
         self.assertEqual(row["modified"], "2026-05-28")
         self.assertEqual(len(row["countries"]), 4)
+
+    def test_migration_indexes_actual_layers_without_inventing_a_reference_year(self):
+        item = self.item("Latest International Territorial Level 1 (Boundary)")
+        item.update(
+            url=MIGRATION_ROOT + "Latest_ITL1_Boundary/FeatureServer",
+            portalLayers=[
+                dict(id=7, name="BFC_Latest International Territorial Level 1 (Boundary)"),
+                dict(id=2, name="BFE_Latest International Territorial Level 1 (Boundary)"),
+            ],
+        )
+        clipped, extent = ons_records(item)
+        self.assertEqual((clipped["variant"], extent["variant"]), ("BFC", "BFE"))
+        self.assertNotEqual(clipped["id"], extent["id"])
+        self.assertTrue(clipped["service"].endswith("/FeatureServer/7"))
+        self.assertTrue(extent["source"].endswith("/fixture_2/about"))
+        self.assertEqual(clipped["years"], [])
+        self.assertEqual(len(clipped["countries"]), 4)
+        item["title"] = "2021 Unfamiliar Area (Boundary)"
+        self.assertEqual(ons_records(item)[0]["countries"], [])
+
+    def test_dual_portal_scan_checks_service_identity_and_preserves_centroid_id(self):
+        item = self.item("2021 Output Area (Population Weighted Centroid)")
+        item["url"] = MIGRATION_ROOT + "OA_PWC/FeatureServer"
+        legacy = dict(total=1, results=[self.item("Districts")], nextStart=-1)
+        migrated = dict(total=1, results=[item], nextStart=-1)
+        root = dict(serviceItemId="fixture", layers=[dict(id=4, name="2021_OA_Centroid")])
+        with patch("ingest.get_json", side_effect=[legacy, migrated, root]):
+            _, new = fetch_ons()
+        (row,) = ons_records(new)
+        self.assertEqual(row["countries"], ["England", "Wales"])
+        self.assertEqual(row["levels"], ["oa-ew"])
+        self.assertEqual(row["id"], "ons:fixture")
+        self.assertTrue(row["service"].endswith("/4"))
+        self.assertEqual(row["centroidWeight"], "population")
+        with (
+            patch(
+                "ingest.get_json",
+                side_effect=[legacy, migrated, {**root, "serviceItemId": "other"}],
+            ),
+            self.assertRaisesRegex(RuntimeError, "verify migrated"),
+        ):
+            fetch_ons()
+
+    def test_empty_or_incomplete_migration_scan_cannot_hide_catalogue_entries(self):
+        legacy = dict(total=1, results=[self.item("Districts")], nextStart=-1)
+        for total in (0, 2):
+            with (
+                patch(
+                    "ingest.get_json",
+                    side_effect=[legacy, dict(total=total, results=[], nextStart=-1)],
+                ),
+                self.assertRaises(RuntimeError),
+            ):
+                fetch_ons()
 
     def test_lookup_retains_source_target_and_assignment_vintages(self):
         row = normalize_ons(

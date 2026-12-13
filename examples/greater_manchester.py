@@ -40,7 +40,9 @@ def select_datasets(catalogue: Catalogue) -> tuple[Dataset, Dataset]:
         for row in catalogue.search(
             level="oa-ew", country="England", year=REFERENCE_YEAR, kind="centroid"
         )
-        if row.record.get("centroidWeight") == "population" and row.years == (REFERENCE_YEAR,)
+        if row.record.get("centroidWeight") == "population"
+        and row.years == (REFERENCE_YEAR,)
+        and row.record.get("sourceListing") != "not-found"
     ]
     boundaries = catalogue.search(
         GREATER_MANCHESTER_CODE,
@@ -52,7 +54,10 @@ def select_datasets(catalogue: Catalogue) -> tuple[Dataset, Dataset]:
     )
     return (
         unique_match(centroids, "2021 OA population-weighted centroid dataset"),
-        unique_match(boundaries, "2021 BFC Greater Manchester authority dataset"),
+        unique_match(
+            [row for row in boundaries if row.record.get("sourceListing") != "not-found"],
+            "2021 BFC Greater Manchester authority dataset",
+        ),
     )
 
 
@@ -136,6 +141,11 @@ def process_downloads(
 ) -> dict[str, object]:
     """Read publisher files, subset points and write a two-layer GeoPackage."""
     points = read_download(centroids)
+    # Migrated ONS layers use CODE. Keep it alongside the example's original OA21CD.
+    if "OA21CD" not in points and "CODE" in points:
+        if not points["CODE"].astype("string").str.fullmatch(r"[EW]00\d{6}", na=False).all():
+            raise ValueError("Expected England and Wales output area codes in CODE")
+        points["OA21CD"] = points["CODE"]
     if "OA21CD" not in points or points["OA21CD"].isna().any():
         raise ValueError("The centroid file must contain non-null OA21CD identifiers")
     if points["OA21CD"].duplicated().any():

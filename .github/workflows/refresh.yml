@@ -1,8 +1,7 @@
 name: Check and refresh catalogue
 
 on:
-  schedule:
-    - cron: '23 4 * * 1'
+  # The recurring scan runs locally. Keep this as an on-demand fallback.
   workflow_dispatch:
 
 permissions:

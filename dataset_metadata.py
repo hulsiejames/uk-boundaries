@@ -193,7 +193,12 @@ def capture_service(row: JsonObject) -> JsonObject | None:
                         result["errors"].append(
                             "Hub layer " + str(summary["id"]) + ": " + str(exc)
                         )
-                result["layers"].append(normalize_layer(layer, url, hub))
+                normalized = normalize_layer(layer, url, hub)
+                if hub.get("id") and row["source"].startswith(
+                    "https://hub.arcgis.com/datasets/"
+                ):
+                    normalized["downloadPage"] = row["source"]
+                result["layers"].append(normalized)
             # Capture failures per layer so other layer definitions remain usable.
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 result["errors"].append("Layer " + str(summary["id"]) + ": " + str(exc))
@@ -343,6 +348,12 @@ def apply_metadata(row: JsonObject, entry: JsonObject | None = None) -> JsonObje
         if entry and entry["service"] == row.get("service") and status != "direct"
         else row.get("checked")
     )
+    if row.get("sourceListing") == "not-found" and download["status"] == "publisher":
+        download = dict(
+            status="unknown",
+            basis="Previous download route is absent from current ONS discovery",
+            checked=download["checked"],
+        )
     row["downloadAvailability"] = download
     row["dates"] = dates
     return row

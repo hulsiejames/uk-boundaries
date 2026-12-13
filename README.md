@@ -105,7 +105,11 @@ The API's offline regression tests cover selection, actual nonzero layer IDs, pu
 
 ## Coverage
 
-The checked 10 October 2026 snapshot contains **3,077 source records**, from a scan of **3,291 ONS items** plus **106 curated source records**, organised into **63 reporting levels** and nine publisher routes. Counts describe source items and file variants, not geographic areas or independent boundary changes.
+The site shows the record count and check date for the current snapshot.
+The [refresh report](https://hulsiejames.github.io/uk-boundaries/refresh-status.json)
+tracks additions, changes, archived listings and link checks. The catalogue
+covers **63 reporting levels** and nine publisher routes. Each record describes
+a source item or file variant. A single ONS item can contain several variants.
 
 - England and Wales: OA, LSOA and MSOA reference vintages 2001, 2011 and 2021.
 - Scotland: OA, Data Zones and Intermediate Zones for 2001, 2011 and 2022; centroids, census linkage and higher-area lookups.
@@ -142,22 +146,40 @@ Every result has a **download availability tag**. Direct file links and publishe
 
 **Attributes** opens a schema panel where captured: field names, aliases, types, lengths, nullability, layer name, geometry type, CRS and publisher record count. These are publisher **layer** schemas; a downloaded format may omit or truncate fields. `dist/dataset-metadata.json` contains this metadata, loads only when opening attributes or exporting, and contains no feature records or polygons. CSV and JSON exports include the full schemas, availability and date provenance. A failed schema fetch offers a retry instead of silently omitting fields from an export.
 
-The enrichment snapshot captured **2,275 layers across 2,274 source records**, rechecked on **10 October 2026 (UTC)**, including every indexed ONS feature service. There are **775 direct-download records**, **2,273 publisher-download records**, and **29 records with unconfirmed download availability**. Unconfirmed includes source directories, legislation and services for which publisher downloads were not exposed. Direct CSV/Excel/ZIP files and non-ArcGIS/WFS sources do not automatically have captured schemas. Five OSNI services denied anonymous metadata access; their existing discovery routes remain visible. The ONS inventory was rescanned on 10 October.
+Use the Delivery filter to distinguish direct files, publisher exports and
+unconfirmed downloads. Unconfirmed records include source directories,
+legislation and previous listings whose download route could no longer be
+verified. Direct CSV/Excel/ZIP files and non-ArcGIS services may lack schemas.
+When anonymous metadata access fails, the previous capture keeps its original
+date and the refresh report records the failed attempt.
 
 ## Refresh and audit
 
-**The live catalogue does not automatically update each week.** Weekly automation
-checks sources and prepares a tested candidate; publishing requires a reviewed
-metadata commit to `main`. Static hosting supports automatic deployment of that
-commit, but the refresh workflow does not commit its candidate.
+The maintainer schedules the weekly scan locally in Codex. The computer must be
+awake with the desktop app running, access to the publishers, and a working
+GitHub login. The schedule is local to the maintainer's computer. Cloning this
+repository does not install it.
 
-The **Check and refresh catalogue** workflow runs weekly (Monday, 04:23 UTC), and can also be started from **Actions → Check and refresh catalogue → Run workflow**. It refreshes ONS discovery and ArcGIS schemas, checks curated landing pages/WFS routes and direct file links, runs regression tests, and saves a **catalogue-refresh-report** artifact plus a run summary. It then **opens a GitHub issue mentioning `@hulsiejames`**, with the candidate's download link, change counts and publishing instructions. The published site changes after a reviewed metadata commit reaches `main`.
+Start from an up-to-date `main` on a clean branch. Run `python refresh.py --apply`
+to rediscover ONS listings, update ArcGIS schemas and check curated links. Review
+`work/refresh/summary.md` and the errors and change counts in the report.
+Run the Python and Node checks above against the staged snapshot. A routine
+refresh PR should change only `dist/catalogue.json`, `dist/dataset-metadata.json`
+and `dist/refresh-status.json`. The local task can merge its own metadata-only
+PR after checking the file list, exact revision and CI results. Code and
+workflow changes require maintainer review. After merging, check the Pages
+deployment and compare the three published files with the merged snapshot.
+
+**Actions → Check and refresh catalogue → Run workflow** is a manual fallback
+on `main`. It runs the scan and tests on GitHub, saves a **catalogue-refresh-report**
+artifact and opens an issue mentioning `@hulsiejames` with the result. This
+fallback requires a separate step to publish the files.
 
 The notification runs in a separate job even when the refresh fails. Only a
 successful refresh, passing candidate tests, a checked report with no validation
 errors and a saved artifact produce a “ready for review” notice. Failures produce
-an issue linking to diagnostic logs instead. There is one issue per scheduled or
-manual workflow run; reruns update the same issue, including closed issues, without
+an issue linking to diagnostic logs instead. There is one issue per manual
+workflow run. Reruns update the same issue, including closed issues, without
 reopening it. The bot does not close issues automatically: close a ready notice
 after publishing and checking the update.
 
@@ -170,9 +192,7 @@ settings. Issue contents explicitly distinguish a prepared candidate from a
 published update. Artifacts expire after 30 days; rerun the workflow for a fresh
 candidate if the linked artifact has expired.
 
-On 19 October 2026, the scheduled run completed its refresh, validation and artifact upload, then failed because GitHub Actions could not create PRs. Automatic PR creation has been removed and issue notifications replace it. [Issue #10](https://github.com/hulsiejames/uk-boundaries/issues/10) mentions the maintainer and links to that run's tested candidate, which expires on 18 November 2026. No personal token or repository setting change is required for future notifications.
-
-To apply a saved candidate manually, download and extract its artifact, inspect `summary.md` and confirm `refresh-status.json` has `status: "checked"` and no validation errors. Copy only `catalogue.json`, `dataset-metadata.json` and `refresh-status.json` into `dist/`, run the Python/Node checks, and review/commit those three files through the normal Git workflow. Rejected or failed captures can still have diagnostic artifacts; do not publish those candidates. The same refresh/review can be run from a local checkout. In public repositories, GitHub can disable schedules after 60 days of inactivity; the manual run route and 14-day published-snapshot warning remain available.
+To apply a saved candidate manually, download and extract its artifact, inspect `summary.md` and confirm `refresh-status.json` has `status: "checked"` and no validation errors. Copy only `catalogue.json`, `dataset-metadata.json` and `refresh-status.json` into `dist/`, run the Python/Node checks, and review and commit those three files. Rejected or failed captures can still have diagnostic artifacts. Do not publish those candidates.
 
 The same operation is available locally:
 
@@ -194,7 +214,22 @@ python ingest.py --ons-cache C:\data\ons-raw.json --ons-checked 2026-10-06
 python ingest.py --refresh-metadata
 ```
 
-The normal refresh paginates supported item types in the official ONS ArcGIS organisation `ESMARspQHYMw9BZ9`, rejects incomplete/duplicate pagination, classifies boundary/lookup/centroid/reference products, and combines them with the curated registry. Unknown country scope and unlabelled years remain unknown. Source records are formatted one per line to keep refresh diffs reviewable.
+The normal refresh reads the original ONS ArcGIS organisation `ESMARspQHYMw9BZ9`
+and the [new Open Geography Portal](https://alpha-ons-geoportal.hub.arcgis.com/)
+organisation `6BsumkdKnml1ntNV`. Both searches must return complete results.
+The new services often group several boundary variants. The catalogue indexes
+each detail layer with its own service URL, download page and schema. An ONS
+layer record uses `ons-layer:<item ID>:<layer number>`. Single centroid products
+retain the `ons:<item ID>` form. Historical entries remain searchable when they
+leave the original portal. Their old download flags no longer confirm a current
+publisher download.
+
+The [ONS migration](https://consultations.ons.gov.uk/ons/user-feedback-on-the-new-open-geography-portal/)
+changes some titles and column names. The migrated census OA, LSOA and MSOA
+families cover England and Wales. Travel to Work Areas, ITL and LAU products
+are indexed UK-wide. Products labelled “Latest” without a year remain undated.
+Unrecognised scopes are left unknown. See the [updated centroid entry](https://www.data.gov.uk/dataset/ad86455f-b591-4095-9290-7bc2b37886d9/2021-output-area-population-weighted-centroid)
+for an example. The separately curated registry is combined with both searches.
 
 `--refresh-metadata` captures public ArcGIS service/layer definitions and the matching ArcGIS Hub dataset metadata using actual layer IDs, including tables and nonzero IDs. It never queries features, generates an export or downloads a GIS file. The checked-in cache is reused by ordinary builds. Unavailable refreshes retain the last successful snapshot with its original check date and record the failed attempt. Changing a source service invalidates the old schema association. Cached ONS builds require the original scan date so the inventory is not labelled freshly checked.
 
