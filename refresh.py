@@ -154,7 +154,9 @@ def preserve_history(old: JsonObject, candidate: JsonObject) -> list[str]:
     """
     old_rows = {r["id"]: r for r in old["items"]}
     ids = {r["id"] for r in candidate["items"]}
-    missing = sorted(key for key in old_rows if key.startswith("ons:") and key not in ids)
+    missing = sorted(
+        key for key, row in old_rows.items() if row["provider"] == "ons" and key not in ids
+    )
     for row in candidate["items"]:
         if row["provider"] == "ons":
             row["sourceListing"] = "present"
@@ -291,7 +293,10 @@ def check_links(
             failures = entry.get("lastAttemptErrors") or entry.get("errors") or []
             state = (
                 "restricted"
-                if any("403" in e or "permissions" in e.lower() for e in failures)
+                if any(
+                    "403" in e or "permissions" in e.lower() or "token required" in e.lower()
+                    for e in failures
+                )
                 else "inconclusive"
                 if failures
                 else "metadata-reachable"
@@ -385,8 +390,9 @@ def report_markdown(report: JsonObject) -> str:
         "checked for reachability, not automatically rediscovered. Redirects are "
         "reported without silently rewriting historical URLs. Inspect "
         "`dist/refresh-status.json` for per-link results.\n\n"
-        "The refresh workflow saves a tested candidate as an artifact. Review and "
-        "commit its three JSON files, then merge the changes to update GitHub Pages.\n"
+        "This report is generated before regression tests. A rejected candidate "
+        "must not be published. After successful checks, merge the three metadata "
+        "files to update GitHub Pages.\n"
     )
 
 

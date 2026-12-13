@@ -210,6 +210,20 @@ class PublisherMetadata(unittest.TestCase):
         self.assertNotIn("attributes", row)
         self.assertEqual(row["downloadAvailability"]["status"], "unknown")
 
+    def test_archived_publisher_layer_keeps_schema_without_promising_a_download(self):
+        row = dict(self.row(), sourceListing="not-found")
+        entry = dict(
+            service=row["service"],
+            checked="2026-10-10",
+            status="captured",
+            layers=[
+                normalize_layer(self.layer(), "https://example.org/7", dict(downloadable=True))
+            ],
+        )
+        apply_metadata(row, entry)
+        self.assertEqual(row["downloadAvailability"]["status"], "unknown")
+        self.assertEqual(row["attributes"]["checked"], "2026-10-10")
+
     def test_partial_hub_outage_does_not_erase_a_previously_complete_snapshot(self):
         old = dict(
             service=self.row()["service"],
@@ -258,12 +272,19 @@ class ShippedMetadata(unittest.TestCase):
             x for x in catalogue["items"] if x["id"] == "ons:46d178d0a81241a0ae8637b9eddf2378"
         )
         self.assertEqual(row["downloadAvailability"]["status"], "publisher")
-        self.assertEqual(row["dates"]["published"]["value"], "2026-04-24T15:35:20")
-        self.assertEqual(row["dates"]["dataUpdated"]["value"], "2026-03-10T00:00:00")
-        self.assertEqual(row["dates"]["infoUpdated"]["value"], "2026-04-29T08:24:10.000Z")
+        # The live item can be edited after the original screenshot. Check the
+        # independent item and layer sources while keeping the vintage fixed.
+        layer = cache["records"][row["id"]]["layers"][0]
+        self.assertEqual(row["year"], 2025)
+        self.assertEqual(row["dates"]["published"], layer["publication"])
+        self.assertEqual(row["dates"]["dataUpdated"], layer["dataUpdated"])
+        info = row["dates"]["infoUpdated"]
+        self.assertEqual(info["source"], row["itemUrl"])
+        self.assertEqual(info["value"], row["infoUpdated"])
+        self.assertEqual(info["value"][:10], row["modified"])
         self.assertIn(
             "CAUTH25CD",
-            [f["name"] for f in cache["records"][row["id"]]["layers"][0]["fields"]],
+            [f["name"] for f in layer["fields"]],
         )
 
 

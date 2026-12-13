@@ -164,6 +164,15 @@ class LinkChecks(unittest.TestCase):
 
 
 class RefreshSafety(unittest.TestCase):
+    def test_retired_portal_layer_is_retained_and_token_requirement_is_restricted(self):
+        row = record("ons:example")
+        row.update(id="ons-layer:example:7", service="https://example.org/FeatureServer/7")
+        new = catalogue([])
+        self.assertEqual(preserve_history(catalogue([row]), new), [row["id"]])
+        entry = dict(service=row["service"], checked="2026-10-10", errors=["Token Required"])
+        check_links(new, dict(records={row["id"]: entry}))
+        self.assertEqual(new["items"][0]["_linkChecks"][-1]["state"], "restricted")
+
     def test_removed_historical_record_is_retained_without_changing_its_vintage(self):
         old = catalogue([record()])
         new = catalogue([record("ons:new")])

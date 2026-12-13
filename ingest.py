@@ -19,6 +19,8 @@ from metadata_types import JsonObject
 ROOT = Path(__file__).resolve().parent
 YEAR = datetime.now(timezone.utc).year
 ORG = "ESMARspQHYMw9BZ9"
+MIGRATION_ORG = "6BsumkdKnml1ntNV"
+MIGRATION_ROOT = f"https://services-eu1.arcgis.com/{MIGRATION_ORG}/arcgis/rest/services/"
 TYPES = ["Feature Service", "Shapefile", "CSV Collection", "Microsoft Excel", "CSV", "GeoJson"]
 DATE_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 
@@ -36,8 +38,26 @@ def get_json(url: str) -> JsonObject:
 
 
 def fetch_ons() -> list[JsonObject]:
-    """Fetch all supported ONS items and reject incomplete or duplicate pagination."""
-    query = f"orgid:{ORG} AND (" + " OR ".join(f'type:"{t}"' for t in TYPES) + ")"
+    """Read both ONS catalogues, including layer identifiers for migrated products."""
+    legacy = _fetch_listing(
+        f"orgid:{ORG} AND (" + " OR ".join(f'type:"{t}"' for t in TYPES) + ")"
+    )
+    migrated = _fetch_listing(f'orgid:{MIGRATION_ORG} AND type:"Feature Service"')
+    if not legacy or not migrated:
+        raise RuntimeError("Empty ONS discovery response. Check both portals.")
+    for item in migrated:
+        service = (item.get("url") or "").rstrip("/")
+        if not service.startswith(MIGRATION_ROOT) or not service.endswith("/FeatureServer"):
+            raise RuntimeError(f"Unexpected migrated ONS service for {item['id']}")
+        root = get_json(service + "?f=json")
+        if root.get("serviceItemId") != item["id"] or not root.get("layers"):
+            raise RuntimeError(f"Could not verify migrated ONS layers for {item['id']}")
+        item["portalLayers"] = root["layers"]
+    return legacy + migrated
+
+
+def _fetch_listing(query: str) -> list[JsonObject]:
+    """Reject incomplete or duplicate ArcGIS search results for each organisation."""
     items: list[JsonObject] = []
     start, total = 1, None
     while start != -1:
@@ -250,6 +270,51 @@ def normalize_ons(item: JsonObject) -> JsonObject | None:
     return row
 
 
+def ons_records(item: JsonObject) -> list[JsonObject]:
+    """Index each migrated detail layer separately, keeping original item IDs intact."""
+    row = normalize_ons(item)
+    if row is None:
+        return []
+    if "portalLayers" not in item:
+        return [row]
+
+    layers = [layer for layer in item["portalLayers"] if not layer.get("subLayerIds")]
+    if not layers:
+        raise RuntimeError(f"No readable ONS layers for {item['id']}")
+    # These families have a known scope even when the new title omits EW or UK.
+    # Keep unrecognised geography families unlabelled.
+    if not row["countries"]:
+        if re.fullmatch(
+            r"(2001|2011|2021) (?:Lower-layer Super |Middle-layer Super )?Output Area "
+            r"\((?:Boundary|(?:Population|Address) Weighted Centroid)\)",
+            row["title"],
+        ):
+            row["countries"] = EW.copy()
+        elif re.fullmatch(
+            r"(?:(?:2001|2011) Travel to Work Area"
+            r"|Latest International Territorial Level [123]"
+            r"|Latest Local Administrative Unit Level 1) \(Boundary\)",
+            row["title"],
+        ):
+            row["countries"] = ALL.copy()
+    row["itemUrl"] = "https://www.arcgis.com/home/item.html?id=" + item["id"]
+    records = []
+    for layer in layers:
+        number = layer["id"]
+        if not isinstance(number, int) or number < 0:
+            raise RuntimeError(f"Invalid ONS layer ID for {item['id']}")
+        record = dict(row)
+        if len(layers) > 1 or row["kind"] == "boundary":
+            record["id"] = f"ons-layer:{item['id']}:{number}"
+            record["title"] = layer["name"].replace("_", " ")
+            record["variant"] = boundary_variant(record["title"])
+        record["service"] = f"{row['service'].rstrip('/')}/{number}"
+        record["source"] = f"https://hub.arcgis.com/datasets/{item['id']}_{number}/about"
+        record["notes"] = "ONS Open Geography Portal migration. Check the layer specification."
+        records.append(record)
+    return records
+
+
 def verify_sources(records: list[JsonObject]) -> None:
     """Check landing pages only. Large GIS files are never fetched."""
 
@@ -297,7 +362,7 @@ def build(
         RuntimeError. Curated records keep their audited dates and methods.
     """
     registry = json.loads((ROOT / "source_records.json").read_text(encoding="utf-8"))
-    rows = [r for item in raw if (r := normalize_ons(item))] + registry["items"]
+    rows = [row for item in raw for row in ons_records(item)] + registry["items"]
     if ons_checked:
         for row in rows:
             if row["provider"] == "ons":

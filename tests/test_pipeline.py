@@ -149,6 +149,15 @@ class PipelineCompatibility(unittest.TestCase):
         self.assertEqual(self.read("dist/refresh-status.json")["summary"]["records"], 1)
         self.assertNotIn("_linkChecks", row)
 
+    def test_publisher_edit_advances_metadata_date_without_rewriting_the_vintage(self):
+        self.raw[0]["modified"] = 1793118801000
+        self.run_refresh(apply=True)
+        row = self.read("dist/catalogue.json")["items"][0]
+        self.assertEqual(row["year"], 2011)
+        self.assertEqual(row["dates"]["infoUpdated"]["value"], "2026-10-27T16:33:21.000Z")
+        self.assertEqual(row["dates"]["uploaded"]["value"], "2026-04-29T08:24:10.000Z")
+        self.assertIsNone(row["dates"]["dataUpdated"])
+
     def test_rejected_apply_keeps_published_files_and_writes_a_rejection_report(self):
         before = {path.name: path.read_bytes() for path in (self.root / "dist").iterdir()}
         with self.assertRaisesRegex(SystemExit, "Refresh rejected"):
